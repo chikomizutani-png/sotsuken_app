@@ -192,7 +192,7 @@
     );
 
     // ==========================================
-    // デイリーミッション定義（Aグループ：実力・行動系 / Bグループ：運・ジャンル系5種）
+    // デイリーミッション定義（Aグループ：実力・行動系 / Bグループ：運・引き系6種）
     // ==========================================
     const GROUP_A_POOL = [
         { type: "play_1", title: "クイズを1回プレイする", desc: "今日のクイズ（7問）を最後まで解こう" },
@@ -216,9 +216,9 @@
             // Aグループ：運が絡まないミッションから4種類
             return shuffledA.slice(0, 4);
         } else {
-            // Bグループ：Aと同じミッションから2種類 ＋ B限定の運ミッション5種から2種類
+            // Bグループ：Aと同じミッションから2種類 ＋ B限定の運ミッション6種から2種類
             const selectedA = shuffledA.slice(0, 2);
-            // 全11ジャンルをシャッフルし、g[0]〜g[7]まですべて別のジャンルを割り当てることで重複を完全に防止
+            // 全11ジャンルをシャッフルし、g[0]〜g[3]まですべて別のジャンルを割り当てることで重複を完全に防止
             const g = [...ALL_GENRES].sort(() => 0.5 - Math.random());
             const targetCount = [3, 4, 5][Math.floor(Math.random() * 3)];
 
@@ -236,26 +236,27 @@
                     desc: `「${g[1]}」の問題が出題され、見事正解すると達成！`
                 },
                 {
-                    type: "genre_or_seen",
+                    type: "today_genre_cumulative",
                     targetTag: g[2],
                     targetTag2: g[3],
-                    title: `「${g[2]}」もしくは「${g[3]}」が出題される`,
-                    desc: `どちらか一方でもクイズに出題されれば達成！`
-                },
-                {
-                    type: "genre_or_correct",
-                    targetTag: g[4],
-                    targetTag2: g[5],
-                    title: `「${g[4]}」もしくは「${g[5]}」に正解する`,
-                    desc: `どちらか一方を引き当てて正解すると達成！`
-                },
-                {
-                    type: "today_genre_cumulative",
-                    targetTag: g[6],
-                    targetTag2: g[7],
                     targetCount: targetCount,
-                    title: `今日中に「${g[6]}」もしくは「${g[7]}」を累計${targetCount}問正解する`,
+                    title: `今日中に「${g[2]}」もしくは「${g[3]}」を累計${targetCount}問正解する`,
                     desc: `複数回プレイ合算OK！2ジャンルの合計${targetCount}問正解で達成`
+                },
+                {
+                    type: "streak_correct_2",
+                    title: "1回のプレイ中に2問連続で正解する",
+                    desc: "得意な問題が2問続けて出題される引き運で達成しよう！"
+                },
+                {
+                    type: "late_game_correct_2",
+                    title: "後半の3問（5〜7問目）のうち2問以上正解する",
+                    desc: "終盤戦の3問に得意ジャンルを引き当ててクリアしよう！"
+                },
+                {
+                    type: "genre_variety_5",
+                    title: "1回のプレイで5ジャンル以上の問題が出題される",
+                    desc: "7問中5種類以上のジャンルがバラけて出題されれば大当たり！"
                 }
             ];
 
@@ -288,6 +289,9 @@
     let userData = null;
     let roundTagsSeen = {}; 
     let roundTagsCorrect = {};
+    let currentConsecutiveCorrect = 0;
+    let maxConsecutiveCorrect = 0;
+    let lateGameCorrectCount = 0;
     let isClaimingMission = false;
 
     const loginSection = document.getElementById('login-section');
@@ -665,6 +669,8 @@
             todayGenreCorrects: updatedTodayGenreCorrects
         };
 
+        const distinctGenresCount = Object.keys(roundTagsSeen).length;
+
         const missions = userData.dailyMissions || [];
         missions.forEach((m, idx) => {
             const key = `m${idx + 1}`;
@@ -678,15 +684,16 @@
             if (m.type === "score_7" && playScore === 7) achieved = true;
             if (m.type === "streak_2" && (userData.stampCount || 0) >= 2) achieved = true;
 
-            // Bグループ限定（運要素5種）
+            // Bグループ限定（運・引き要素6種）
             if (m.type === "genre_seen" && (roundTagsSeen[m.targetTag] || 0) >= 1) achieved = true;
             if (m.type === "genre_correct" && (roundTagsCorrect[m.targetTag] || 0) >= 1) achieved = true;
-            if (m.type === "genre_or_seen" && ((roundTagsSeen[m.targetTag] || 0) >= 1 || (roundTagsSeen[m.targetTag2] || 0) >= 1)) achieved = true;
-            if (m.type === "genre_or_correct" && ((roundTagsCorrect[m.targetTag] || 0) >= 1 || (roundTagsCorrect[m.targetTag2] || 0) >= 1)) achieved = true;
             if (m.type === "today_genre_cumulative") {
                 const total = (updatedTodayGenreCorrects[m.targetTag] || 0) + (updatedTodayGenreCorrects[m.targetTag2] || 0);
                 if (total >= m.targetCount) achieved = true;
             }
+            if (m.type === "streak_correct_2" && maxConsecutiveCorrect >= 2) achieved = true;
+            if (m.type === "late_game_correct_2" && lateGameCorrectCount >= 2) achieved = true;
+            if (m.type === "genre_variety_5" && distinctGenresCount >= 5) achieved = true;
 
             if (achieved) {
                 updateData[`${key}_ready`] = true;
@@ -765,6 +772,9 @@
         score = 0;
         roundTagsSeen = {};
         roundTagsCorrect = {};
+        currentConsecutiveCorrect = 0;
+        maxConsecutiveCorrect = 0;
+        lateGameCorrectCount = 0;
         loadQuiz();
     }
 
@@ -813,8 +823,16 @@
         if (selectedIndex === currentQuiz.correct) { 
             score++; 
             roundTagsCorrect[tag] = (roundTagsCorrect[tag] || 0) + 1;
+            currentConsecutiveCorrect++;
+            if (currentConsecutiveCorrect > maxConsecutiveCorrect) {
+                maxConsecutiveCorrect = currentConsecutiveCorrect;
+            }
+            if (currentQuestionIndex >= 4) { // 5問目(index:4)〜7問目(index:6)
+                lateGameCorrectCount++;
+            }
             alert("正解！🎉"); 
         } else { 
+            currentConsecutiveCorrect = 0;
             alert(`残念！正解は「${currentQuiz.choices[currentQuiz.correct]}」でした。`); 
         }
         currentQuestionIndex++;
