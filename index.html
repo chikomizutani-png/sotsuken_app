@@ -31,14 +31,14 @@
         .badge-btn.ready { background-color: #ff9800; color: white; cursor: pointer; }
         .badge-btn.done { background-color: #b7eb8f; color: #389e0d; cursor: default; }
         .badge-btn:disabled { opacity: 0.7; cursor: not-allowed; }
-        .genre-badge { display: inline-block; background-color: #673ab7; color: white; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; vertical-align: middle; margin-left: 8px; }
+        .genre-badge { display: inline-block; background-color: #546e7a; color: white; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; vertical-align: middle; margin-left: 8px; }
         .progress-container { background-color: #e0e0e0; border-radius: 10px; width: 100%; height: 20px; margin-top: 5px; overflow: hidden; position: relative; }
         .progress-bar { background-color: #4caf50; height: 100%; width: 0%; transition: width 0.3s ease; }
         .progress-text { position: absolute; width: 100%; text-align: center; font-size: 12px; font-weight: bold; color: #333; top: 1px; left: 0; }
         .error-msg { color: #ff4d4f; font-size: 13px; margin-top: 10px; font-weight: bold; background: #fff1f0; padding: 8px; border-radius: 4px; border: 1px solid #ffa39e; text-align: left; }
     </style>
     
-    <!-- 全9ジャンルのJSクイズファイルを読み込む -->
+    <!-- 全10ジャンルのJSクイズファイルを読み込む -->
     <script src="./asia_u_questions.js"></script>
     <script src="./musashino_questions.js"></script>
     <script src="./general_questions.js"></script>
@@ -48,6 +48,7 @@
     <script src="./music_questions.js"></script>
     <script src="./english_questions.js"></script>
     <script src="./art_questions.js"></script>
+    <script src="./math_questions.js"></script>
 </head>
 <body>
 
@@ -174,7 +175,7 @@
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc, updateDoc, increment, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-    // 全9ジャンルのクイズデータを合体
+    // 全10ジャンルのクイズデータを合体
     const allQuizData = [].concat(
         window.asiaUQuizData || [],
         window.musashinoQuizData || [],
@@ -184,7 +185,8 @@
         window.historyQuizData || [],
         window.musicQuizData || [],
         window.englishQuizData || [],
-        window.artQuizData || []
+        window.artQuizData || [],
+        window.mathQuizData || []
     );
 
     const firebaseConfig = {
@@ -631,16 +633,17 @@
         genreBadge.textContent = currentQuiz.tag;
         genreBadge.style.backgroundColor = ({
             "亜細亜大学": "#2e7d32",
-            "野球部": "#d32f2f",
-            "武蔵野市": "#0288d1",
-            "雑学・なぞなぞ": "#f57c00",
-            "理科": "#00897b",
-            "国語": "#c2185b",
-            "歴史": "#6d4c41",
-            "音楽": "#7b1fa2",
-            "英語": "#1565c0",
-            "美術": "#ad1457"
-        })[currentQuiz.tag] || "#673ab7";
+            "国語": "#d32f2f",
+            "数学": "#1565c0",
+            "理科": "#7cb342",
+            "歴史": "#fbc02d",
+            "英語": "#7b1fa2",
+            "野球部": "#37474f",
+            "武蔵野市": "#0097a7",
+            "雑学・なぞなぞ": "#ef6c00",
+            "音楽": "#ec407a",
+            "美術": "#6d4c41"
+        })[currentQuiz.tag] || "#546e7a";
         genreBadge.classList.remove('hidden');
         document.getElementById('question').textContent = currentQuiz.question;
 
