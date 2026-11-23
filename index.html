@@ -38,7 +38,7 @@
         .error-msg { color: #ff4d4f; font-size: 13px; margin-top: 10px; font-weight: bold; background: #fff1f0; padding: 8px; border-radius: 4px; border: 1px solid #ffa39e; text-align: left; }
     </style>
     
-    <!-- 全7ジャンルのJSクイズファイルを読み込む -->
+    <!-- 全9ジャンルのJSクイズファイルを読み込む -->
     <script src="./asia_u_questions.js"></script>
     <script src="./musashino_questions.js"></script>
     <script src="./general_questions.js"></script>
@@ -46,6 +46,8 @@
     <script src="./japanese_questions.js"></script>
     <script src="./history_questions.js"></script>
     <script src="./music_questions.js"></script>
+    <script src="./english_questions.js"></script>
+    <script src="./art_questions.js"></script>
 </head>
 <body>
 
@@ -172,7 +174,7 @@
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc, updateDoc, increment, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-    // 全7ジャンルのクイズデータを合体
+    // 全9ジャンルのクイズデータを合体
     const allQuizData = [].concat(
         window.asiaUQuizData || [],
         window.musashinoQuizData || [],
@@ -180,7 +182,9 @@
         window.scienceQuizData || [],
         window.japaneseQuizData || [],
         window.historyQuizData || [],
-        window.musicQuizData || []
+        window.musicQuizData || [],
+        window.englishQuizData || [],
+        window.artQuizData || []
     );
 
     const firebaseConfig = {
@@ -625,7 +629,18 @@
         const currentQuiz = currentPlayQuizData[currentQuestionIndex];
         quizMeta.textContent = `Q${currentQuestionIndex + 1}/7`;
         genreBadge.textContent = currentQuiz.tag;
-        genreBadge.style.backgroundColor = ({ "亜細亜大学": "#2e7d32", "野球部": "#d32f2f", "武蔵野市": "#0288d1", "雑学・なぞなぞ": "#f57c00", "理科": "#00897b", "国語": "#c2185b", "歴史": "#6d4c41", "音楽": "#7b1fa2" })[currentQuiz.tag] || "#673ab7";
+        genreBadge.style.backgroundColor = ({
+            "亜細亜大学": "#2e7d32",
+            "野球部": "#d32f2f",
+            "武蔵野市": "#0288d1",
+            "雑学・なぞなぞ": "#f57c00",
+            "理科": "#00897b",
+            "国語": "#c2185b",
+            "歴史": "#6d4c41",
+            "音楽": "#7b1fa2",
+            "英語": "#1565c0",
+            "美術": "#ad1457"
+        })[currentQuiz.tag] || "#673ab7";
         genreBadge.classList.remove('hidden');
         document.getElementById('question').textContent = currentQuiz.question;
 
