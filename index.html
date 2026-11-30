@@ -11,6 +11,9 @@
         .btn { display: block; width: 100%; padding: 12px; margin: 10px 0; background-color: #007bff; color: white; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; transition: background 0.2s; }
         .btn:hover { background-color: #0056b3; }
         .btn:disabled { background-color: #ccc; cursor: not-allowed; }
+        .btn-secondary { background-color: #6c757d; }
+        .btn-secondary:hover { background-color: #545b62; }
+        .link-btn { background: none; border: none; color: #007bff; text-decoration: underline; font-size: 13px; cursor: pointer; margin-top: 8px; }
         .tab-container { display: flex; justify-content: space-around; margin-bottom: 20px; }
         .tab-btn { background: none; border: none; font-size: 16px; font-weight: bold; color: #888; cursor: pointer; padding: 10px; }
         .tab-btn.active { color: #007bff; border-bottom: 3px solid #007bff; }
@@ -36,6 +39,7 @@
         .progress-bar { background-color: #4caf50; height: 100%; width: 0%; transition: width 0.3s ease; }
         .progress-text { position: absolute; width: 100%; text-align: center; font-size: 12px; font-weight: bold; color: #333; top: 1px; left: 0; }
         .error-msg { color: #ff4d4f; font-size: 13px; margin-top: 10px; font-weight: bold; background: #fff1f0; padding: 8px; border-radius: 4px; border: 1px solid #ffa39e; text-align: left; }
+        .success-msg { color: #389e0d; font-size: 13px; margin-top: 10px; font-weight: bold; background: #f6ffed; padding: 8px; border-radius: 4px; border: 1px solid #b7eb8f; text-align: left; }
     </style>
     
     <!-- 全11ジャンルのJSクイズファイルを読み込む -->
@@ -67,8 +71,22 @@
             <input type="password" id="login-password" placeholder="任意のパスワード">
         </div>
         <button id="login-btn" class="btn" type="button">ログイン / アカウント作成</button>
+        <button id="show-reset-btn" class="link-btn" type="button">パスワードを忘れた方はこちら</button>
         <div id="login-error" class="error-msg hidden"></div>
         <p style="font-size: 11px; color:#888; margin-top: 10px;">※初めて入力した学籍番号の場合、自動的に新規登録されます。</p>
+    </div>
+
+    <!-- 1-B. パスワード再設定画面 -->
+    <div id="reset-section" class="hidden">
+        <h2>パスワードの再設定</h2>
+        <p style="font-size: 13px; color:#666;">プロフィール登録時に入力した「再設定用メールアドレス」を入力してください。再設定用のリンクを送信します。</p>
+        <div class="form-group">
+            <label>再設定用メールアドレス</label>
+            <input type="email" id="reset-email" placeholder="example@gmail.com">
+        </div>
+        <button id="send-reset-btn" class="btn" type="button">再設定メールを送信する</button>
+        <button id="back-to-login-btn" class="btn btn-secondary" type="button">ログイン画面に戻る</button>
+        <div id="reset-msg" class="hidden"></div>
     </div>
 
     <!-- 2. プロフィール初回入力画面 -->
@@ -92,7 +110,13 @@
                 <option value="その他">その他</option>
             </select>
         </div>
+        <div class="form-group">
+            <label>パスワード再設定用メールアドレス（必須）</label>
+            <input type="email" id="input-recovery-email" placeholder="大学のメールまたは普段使うメール">
+            <span style="font-size: 11px; color: #666;">※パスワードを忘れた際の再設定にのみ使用します</span>
+        </div>
         <button id="save-profile-btn" class="btn" type="button">登録してアプリを開始</button>
+        <div id="profile-error" class="error-msg hidden"></div>
     </div>
 
     <!-- 3. メイン画面 -->
@@ -169,14 +193,15 @@
         getAuth, 
         signInWithEmailAndPassword, 
         createUserWithEmailAndPassword, 
+        sendPasswordResetEmail,
+        updateEmail,
         setPersistence, 
         browserLocalPersistence, 
         onAuthStateChanged,
         signOut
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, updateDoc, increment, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, increment, runTransaction, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-    // 全11ジャンルのクイズデータを合体
     const allQuizData = [].concat(
         window.asiaUQuizData || [],
         window.musashinoQuizData || [],
@@ -191,9 +216,6 @@
         window.peQuizData || []
     );
 
-    // ==========================================
-    // デイリーミッション定義（Aグループ：実力・行動系 / Bグループ：運・引き系6種）
-    // ==========================================
     const GROUP_A_POOL = [
         { type: "play_1", title: "クイズを1回プレイする", desc: "今日のクイズ（7問）を最後まで解こう" },
         { type: "play_2", title: "クイズを2回プレイする", desc: "今日中に2回最後まで挑戦しよう" },
@@ -209,16 +231,12 @@
         "歴史", "音楽", "英語", "美術", "数学", "体育"
     ];
 
-    // 1日分のミッション4つを抽選する関数（ジャンル重複なし）
     function generateDailyMissions(group) {
         const shuffledA = [...GROUP_A_POOL].sort(() => 0.5 - Math.random());
         if (group === "A") {
-            // Aグループ：運が絡まないミッションから4種類
             return shuffledA.slice(0, 4);
         } else {
-            // Bグループ：Aと同じミッションから2種類 ＋ B限定の運ミッション6種から2種類
             const selectedA = shuffledA.slice(0, 2);
-            // 全11ジャンルをシャッフルし、g[0]〜g[3]まですべて別のジャンルを割り当てることで重複を完全に防止
             const g = [...ALL_GENRES].sort(() => 0.5 - Math.random());
             const targetCount = [3, 4, 5][Math.floor(Math.random() * 3)];
 
@@ -295,6 +313,7 @@
     let isClaimingMission = false;
 
     const loginSection = document.getElementById('login-section');
+    const resetSection = document.getElementById('reset-section');
     const profileSection = document.getElementById('profile-section');
     const mainSection = document.getElementById('main-section');
     const loginBtn = document.getElementById('login-btn');
@@ -314,6 +333,52 @@
         loginError.innerHTML = "";
     }
 
+    // パスワード再設定画面の切り替え
+    document.getElementById('show-reset-btn').addEventListener('click', () => {
+        clearError();
+        loginSection.classList.add('hidden');
+        resetSection.classList.remove('hidden');
+    });
+
+    document.getElementById('back-to-login-btn').addEventListener('click', () => {
+        resetSection.classList.add('hidden');
+        loginSection.classList.remove('hidden');
+        document.getElementById('reset-msg').classList.add('hidden');
+    });
+
+    // パスワード再設定メール送信処理
+    document.getElementById('send-reset-btn').addEventListener('click', async () => {
+        const email = document.getElementById('reset-email').value.trim();
+        const msgBox = document.getElementById('reset-msg');
+        msgBox.classList.add('hidden');
+
+        if (!email) {
+            msgBox.className = 'error-msg';
+            msgBox.textContent = "⚠️ メールアドレスを入力してください。";
+            msgBox.classList.remove('hidden');
+            return;
+        }
+
+        const btn = document.getElementById('send-reset-btn');
+        btn.disabled = true;
+        btn.textContent = "送信中...";
+
+        try {
+            await sendPasswordResetEmail(auth, email);
+            msgBox.className = 'success-msg';
+            msgBox.innerHTML = "✅ パスワード再設定用のメールを送信しました！メール内のURLから新しいパスワードを設定してください。（迷惑メールフォルダもご確認ください）";
+            msgBox.classList.remove('hidden');
+        } catch (error) {
+            msgBox.className = 'error-msg';
+            msgBox.textContent = "⚠️ 送信エラー: 登録されていないメールアドレスか、形式が正しくありません。";
+            msgBox.classList.remove('hidden');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "再設定メールを送信する";
+        }
+    });
+
+    // ログイン処理（学籍番号からFirestore内の登録メールを検索してログイン）
     loginBtn.addEventListener('click', async () => {
         clearError();
         const rawStudentId = document.getElementById('login-student-id').value.trim();
@@ -331,26 +396,40 @@
         loginBtn.disabled = true;
         loginBtn.textContent = "通信中...";
 
-        const studentId = rawStudentId.toLowerCase();
-        const email = `${studentId}@quiz-app.local`;
-        currentStudentId = rawStudentId.toUpperCase();
+        const studentIdUpper = rawStudentId.toUpperCase();
+        const studentIdLower = rawStudentId.toLowerCase();
+        currentStudentId = studentIdUpper;
 
         try {
-            await signInWithEmailAndPassword(auth, email, password);
-        } catch (error) {
-            if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
-                try {
-                    await createUserWithEmailAndPassword(auth, email, password);
-                } catch (createError) {
-                    showError("新規登録エラー: " + createError.code + "<br>" + createError.message);
-                    loginBtn.disabled = false;
-                    loginBtn.textContent = "ログイン / アカウント作成";
-                }
+            // すでにFirestoreに登録済みの学籍番号か検索し、登録済みならその本物のメールアドレスでログイン
+            const q = query(collection(db, "users"), where("studentId", "==", studentIdUpper));
+            const querySnapshot = await getDocs(q);
+
+            if (!querySnapshot.empty) {
+                const existingUser = querySnapshot.docs[0].data();
+                const loginEmail = existingUser.recoveryEmail || `${studentIdLower}@quiz-app.local`;
+                await signInWithEmailAndPassword(auth, loginEmail, password);
             } else {
-                showError("ログインエラー: " + error.code + "<br>" + error.message);
-                loginBtn.disabled = false;
-                loginBtn.textContent = "ログイン / アカウント作成";
+                // 新規または仮アカウントでのログイン試行
+                const tempEmail = `${studentIdLower}@quiz-app.local`;
+                try {
+                    await signInWithEmailAndPassword(auth, tempEmail, password);
+                } catch (err) {
+                    if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
+                        await createUserWithEmailAndPassword(auth, tempEmail, password);
+                    } else {
+                        throw err;
+                    }
+                }
             }
+        } catch (error) {
+            if (error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
+                showError("学籍番号またはパスワードが間違っています。忘れた場合は下のリンクから再設定してください。");
+            } else {
+                showError("ログインエラー: " + error.message);
+            }
+            loginBtn.disabled = false;
+            loginBtn.textContent = "ログイン / アカウント作成";
         }
     });
 
@@ -372,6 +451,7 @@
                     userInfo.textContent = `学籍番号: ${userData.studentId}`;
                     await handleLoginCounters(user.uid, userData);
                     loginSection.classList.add('hidden');
+                    resetSection.classList.add('hidden');
                     profileSection.classList.add('hidden');
                     mainSection.classList.remove('hidden');
                     startNewGame();
@@ -380,6 +460,7 @@
                     updateStatusDisplay();
                 } else {
                     loginSection.classList.add('hidden');
+                    resetSection.classList.add('hidden');
                     profileSection.classList.remove('hidden');
                 }
             } catch(e) {
@@ -397,14 +478,27 @@
     saveProfileBtn.addEventListener('click', async () => {
         const grade = document.getElementById('input-grade').value;
         const gender = document.getElementById('input-gender').value;
+        const recoveryEmail = document.getElementById('input-recovery-email').value.trim();
+        const profileError = document.getElementById('profile-error');
+        profileError.classList.add('hidden');
+
+        if (!recoveryEmail || !recoveryEmail.includes('@')) {
+            profileError.textContent = "⚠️ パスワード再設定用の有効なメールアドレスを入力してください。";
+            profileError.classList.remove('hidden');
+            return;
+        }
 
         saveProfileBtn.disabled = true;
         const todayFormatted = getFormattedDate(new Date());
         const counterRef = doc(db, "system", "user_counter");
 
         try {
-            let assignedGroup = "A";
+            // Firebase Authのメールアドレスも再設定用メールアドレスに更新しておく（これで再設定メールが届くようになる）
+            if (auth.currentUser) {
+                await updateEmail(auth.currentUser, recoveryEmail);
+            }
 
+            let assignedGroup = "A";
             await runTransaction(db, async (transaction) => {
                 const counterSnap = await transaction.get(counterRef);
                 let currentCount = 0;
@@ -416,15 +510,11 @@
                 transaction.set(counterRef, { count: nextCount }, { merge: true });
             });
 
-            let displayStudentId = currentStudentId;
-            if (!displayStudentId && auth.currentUser && auth.currentUser.email) {
-                displayStudentId = auth.currentUser.email.split('@')[0].toUpperCase();
-            }
-
             const initialMissions = generateDailyMissions(assignedGroup);
 
             const initialData = {
-                studentId: displayStudentId || "UNKNOWN",
+                studentId: currentStudentId || "UNKNOWN",
+                recoveryEmail: recoveryEmail,
                 grade: grade,
                 gender: gender,
                 group: assignedGroup,
@@ -455,7 +545,8 @@
             updateMissionView();
             updateStatusDisplay();
         } catch (e) {
-            showError("プロフィール保存エラー: " + e.message);
+            profileError.textContent = "⚠️ 登録エラー: " + (e.code === 'auth/email-already-in-use' ? "このメールアドレスは既に登録されています。" : e.message);
+            profileError.classList.remove('hidden');
             saveProfileBtn.disabled = false;
         }
     });
@@ -677,14 +768,12 @@
             if (userData[`${key}_ready`] || userData[`${key}_claimed`]) return;
 
             let achieved = false;
-            // Aグループ系（行動・実力）
             if (m.type === "play_1" && newTodayPlays >= 1) achieved = true;
             if (m.type === "play_2" && newTodayPlays >= 2) achieved = true;
             if (m.type === "score_5" && playScore >= 5) achieved = true;
             if (m.type === "score_7" && playScore === 7) achieved = true;
             if (m.type === "streak_2" && (userData.stampCount || 0) >= 2) achieved = true;
 
-            // Bグループ限定（運・引き要素6種）
             if (m.type === "genre_seen" && (roundTagsSeen[m.targetTag] || 0) >= 1) achieved = true;
             if (m.type === "genre_correct" && (roundTagsCorrect[m.targetTag] || 0) >= 1) achieved = true;
             if (m.type === "today_genre_cumulative") {
@@ -827,7 +916,7 @@
             if (currentConsecutiveCorrect > maxConsecutiveCorrect) {
                 maxConsecutiveCorrect = currentConsecutiveCorrect;
             }
-            if (currentQuestionIndex >= 4) { // 5問目(index:4)〜7問目(index:6)
+            if (currentQuestionIndex >= 4) {
                 lateGameCorrectCount++;
             }
             alert("正解！🎉"); 
