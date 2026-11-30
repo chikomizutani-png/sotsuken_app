@@ -42,7 +42,6 @@
         .error-msg { color: #ff4d4f; font-size: 13px; margin-top: 10px; font-weight: bold; background: #fff1f0; padding: 8px; border-radius: 4px; border: 1px solid #ffa39e; text-align: left; }
         .success-msg { color: #389e0d; font-size: 13px; margin-top: 10px; font-weight: bold; background: #f6ffed; padding: 8px; border-radius: 4px; border: 1px solid #b7eb8f; text-align: left; }
 
-        /* 初回遊び方ガイドモーダル */
         .modal-overlay {
             position: fixed;
             top: 0; left: 0; width: 100%; height: 100%;
@@ -88,7 +87,6 @@
         }
     </style>
     
-    <!-- 全11ジャンルのJSクイズファイルを読み込む -->
     <script src="./asia_u_questions.js"></script>
     <script src="./musashino_questions.js"></script>
     <script src="./general_questions.js"></script>
@@ -104,7 +102,7 @@
 <body>
 
 <div id="quiz-container">
-    <!-- 1. ログイン/新規作成画面 -->
+    <!-- 1. ログイン画面 -->
     <div id="login-section">
         <h2>クイズアプリへようこそ</h2>
         <p style="font-size: 14px; color:#666;">学籍番号とパスワードを入力してください</p>
@@ -116,16 +114,16 @@
             <label>パスワード（6文字以上）</label>
             <input type="password" id="login-password" placeholder="任意のパスワード">
         </div>
-        <button id="login-btn" class="btn" type="button">ログイン / アカウント作成</button>
+        <button id="login-btn" class="btn" type="button">ログイン / 新規登録へ</button>
         <button id="show-reset-btn" class="link-btn" type="button">パスワードを忘れた方はこちら</button>
         <div id="login-error" class="error-msg hidden"></div>
-        <p style="font-size: 11px; color:#888; margin-top: 10px;">※初めて入力した学籍番号の場合、自動的に新規登録されます。</p>
+        <p style="font-size: 11px; color:#888; margin-top: 10px;">※初めて入力した学籍番号の場合、次の画面でプロフィール登録に進みます。</p>
     </div>
 
     <!-- 1-B. パスワード再設定画面 -->
     <div id="reset-section" class="hidden">
         <h2>パスワードの再設定</h2>
-        <p style="font-size: 13px; color:#666;">プロフィール登録時に入力した「再設定用メールアドレス」を入力してください。再設定用のリンクを送信します。</p>
+        <p style="font-size: 13px; color:#666;">登録時に入力した「再設定用メールアドレス」を入力してください。再設定用のリンクを送信します。</p>
         <div class="form-group">
             <label>再設定用メールアドレス</label>
             <input type="email" id="reset-email" placeholder="example@gmail.com">
@@ -135,9 +133,10 @@
         <div id="reset-msg" class="hidden"></div>
     </div>
 
-    <!-- 2. プロフィール初回入力画面 -->
+    <!-- 2. プロフィール初回入力画面（ここで本物のメールでアカウント作成＋Firestore保存を同時実行） -->
     <div id="profile-section" class="hidden">
-        <h2>プロフィール登録</h2>
+        <h2>新規アカウント・プロフィール登録</h2>
+        <p style="font-size: 13px; color:#666; margin-top:-5px;">学籍番号: <strong id="reg-student-id-display">-</strong></p>
         <div class="form-group">
             <label>学年</label>
             <select id="input-grade">
@@ -162,6 +161,7 @@
             <span style="font-size: 11px; color: #666;">※パスワードを忘れた際の再設定にのみ使用します</span>
         </div>
         <button id="save-profile-btn" class="btn" type="button">登録してアプリを開始</button>
+        <button id="cancel-register-btn" class="btn btn-secondary" type="button">戻る</button>
         <div id="profile-error" class="error-msg hidden"></div>
     </div>
 
@@ -270,7 +270,6 @@
         signInWithEmailAndPassword, 
         createUserWithEmailAndPassword, 
         sendPasswordResetEmail,
-        updateEmail,
         setPersistence, 
         browserLocalPersistence, 
         onAuthStateChanged,
@@ -379,7 +378,9 @@
     let currentQuestionIndex = 0;
     let score = 0;
     let currentUserUid = null;
-    let currentStudentId = "";
+    let pendingStudentId = "";
+    let pendingPassword = "";
+    let isRegisteringNewUser = false;
     let userData = null;
     let roundTagsSeen = {}; 
     let roundTagsCorrect = {};
@@ -430,6 +431,14 @@
         document.getElementById('reset-msg').classList.add('hidden');
     });
 
+    document.getElementById('cancel-register-btn').addEventListener('click', () => {
+        profileSection.classList.add('hidden');
+        loginSection.classList.remove('hidden');
+        loginBtn.disabled = false;
+        loginBtn.textContent = "ログイン / 新規登録へ";
+    });
+
+    // パスワード再設定メール送信
     document.getElementById('send-reset-btn').addEventListener('click', async () => {
         const email = document.getElementById('reset-email').value.trim();
         const msgBox = document.getElementById('reset-msg');
@@ -453,7 +462,7 @@
             msgBox.classList.remove('hidden');
         } catch (error) {
             msgBox.className = 'error-msg';
-            msgBox.textContent = "⚠️ 送信エラー: 登録されていないメールアドレスか、形式が正しくありません。";
+            msgBox.textContent = `⚠️ 送信エラー (${error.code}): 登録されていないメールアドレスか、形式が正しくありません。`;
             msgBox.classList.remove('hidden');
         } finally {
             btn.disabled = false;
@@ -461,6 +470,7 @@
         }
     });
 
+    // ログインボタン：登録済みならログイン、未登録ならプロフィール登録画面へ進む
     loginBtn.addEventListener('click', async () => {
         clearError();
         const rawStudentId = document.getElementById('login-student-id').value.trim();
@@ -476,31 +486,34 @@
         }
 
         loginBtn.disabled = true;
-        loginBtn.textContent = "通信中...";
+        loginBtn.textContent = "確認中...";
 
         const studentIdUpper = rawStudentId.toUpperCase();
-        const studentIdLower = rawStudentId.toLowerCase();
-        currentStudentId = studentIdUpper;
 
         try {
             const q = query(collection(db, "users"), where("studentId", "==", studentIdUpper));
             const querySnapshot = await getDocs(q);
 
             if (!querySnapshot.empty) {
+                // 既に登録済みの学籍番号 → 登録済みの本物のメールアドレスでログイン
                 const existingUser = querySnapshot.docs[0].data();
-                const loginEmail = existingUser.recoveryEmail || `${studentIdLower}@quiz-app.local`;
+                const loginEmail = existingUser.recoveryEmail;
+                if (!loginEmail) {
+                    showError("このアカウントには再設定用メールが紐付いていません。管理者に連絡してください。");
+                    loginBtn.disabled = false;
+                    loginBtn.textContent = "ログイン / 新規登録へ";
+                    return;
+                }
                 await signInWithEmailAndPassword(auth, loginEmail, password);
             } else {
-                const tempEmail = `${studentIdLower}@quiz-app.local`;
-                try {
-                    await signInWithEmailAndPassword(auth, tempEmail, password);
-                } catch (err) {
-                    if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
-                        await createUserWithEmailAndPassword(auth, tempEmail, password);
-                    } else {
-                        throw err;
-                    }
-                }
+                // 未登録の学籍番号 → 新規登録画面へ移動（まだ仮アカウントは作らない）
+                pendingStudentId = studentIdUpper;
+                pendingPassword = password;
+                document.getElementById('reg-student-id-display').textContent = studentIdUpper;
+                loginSection.classList.add('hidden');
+                profileSection.classList.remove('hidden');
+                loginBtn.disabled = false;
+                loginBtn.textContent = "ログイン / 新規登録へ";
             }
         } catch (error) {
             if (error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
@@ -509,7 +522,7 @@
                 showError("ログインエラー: " + error.message);
             }
             loginBtn.disabled = false;
-            loginBtn.textContent = "ログイン / アカウント作成";
+            loginBtn.textContent = "ログイン / 新規登録へ";
         }
     });
 
@@ -521,6 +534,7 @@
 
     onAuthStateChanged(auth, async (user) => {
         if (user) {
+            if (isRegisteringNewUser) return; // 新規登録処理中はsaveProfileBtn側に任せる
             currentUserUid = user.uid;
             try {
                 const userDocRef = doc(db, "users", user.uid);
@@ -538,10 +552,6 @@
                     updateStampCardView();
                     updateMissionView();
                     updateStatusDisplay();
-                } else {
-                    loginSection.classList.add('hidden');
-                    resetSection.classList.add('hidden');
-                    profileSection.classList.remove('hidden');
                 }
             } catch(e) {
                 showError("Firestore接続エラー: " + e.message);
@@ -552,10 +562,11 @@
             profileSection.classList.add('hidden');
             guideModal.classList.add('hidden');
             loginBtn.disabled = false;
-            loginBtn.textContent = "ログイン / アカウント作成";
+            loginBtn.textContent = "ログイン / 新規登録へ";
         }
     });
 
+    // プロフィール登録ボタン：本物のメールアドレスでAuthenticationアカウントを直接作成＋Firestore保存
     saveProfileBtn.addEventListener('click', async () => {
         const grade = document.getElementById('input-grade').value;
         const gender = document.getElementById('input-gender').value;
@@ -570,13 +581,17 @@
         }
 
         saveProfileBtn.disabled = true;
+        saveProfileBtn.textContent = "登録中...";
+        isRegisteringNewUser = true;
+
         const todayFormatted = getFormattedDate(new Date());
         const counterRef = doc(db, "system", "user_counter");
 
         try {
-            if (auth.currentUser) {
-                await updateEmail(auth.currentUser, recoveryEmail);
-            }
+            // 最初から「再設定用メールアドレス ＋ パスワード」でAuthenticationに直接登録
+            const userCredential = await createUserWithEmailAndPassword(auth, recoveryEmail, pendingPassword);
+            const newUid = userCredential.user.uid;
+            currentUserUid = newUid;
 
             let assignedGroup = "A";
             await runTransaction(db, async (transaction) => {
@@ -593,7 +608,7 @@
             const initialMissions = generateDailyMissions(assignedGroup);
 
             const initialData = {
-                studentId: currentStudentId || "UNKNOWN",
+                studentId: pendingStudentId,
                 recoveryEmail: recoveryEmail,
                 grade: grade,
                 gender: gender,
@@ -617,8 +632,10 @@
                 lastMissionDate: todayFormatted
             };
 
-            await setDoc(doc(db, "users", currentUserUid), initialData);
+            await setDoc(doc(db, "users", newUid), initialData);
             userData = initialData;
+            isRegisteringNewUser = false;
+
             userInfo.textContent = `学籍番号: ${userData.studentId}`;
             bonusMessage.textContent = `🎁 1日目のスタンプを獲得しました！`;
             profileSection.classList.add('hidden');
@@ -630,9 +647,18 @@
 
             guideModal.classList.remove('hidden');
         } catch (e) {
-            profileError.textContent = "⚠️ 登録エラー: " + (e.code === 'auth/email-already-in-use' ? "このメールアドレスは既に登録されています。" : e.message);
+            isRegisteringNewUser = false;
+            let errText = e.message;
+            if (e.code === 'auth/email-already-in-use') {
+                errText = "このメールアドレスは既に別のアカウントで使用されています。";
+            } else if (e.code === 'auth/invalid-email') {
+                errText = "メールアドレスの形式が正しくありません。";
+            }
+            profileError.textContent = "⚠️ 登録エラー: " + errText;
             profileError.classList.remove('hidden');
+        } finally {
             saveProfileBtn.disabled = false;
+            saveProfileBtn.textContent = "登録してアプリを開始";
         }
     });
 
