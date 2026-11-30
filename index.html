@@ -7,7 +7,7 @@
     <title>堀ゼミ毎日クイズアプリ</title>
     <style>
         body { font-family: 'Helvetica Neue', Arial, sans-serif; background-color: #f0f2f5; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
-        #quiz-container { background-color: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 400px; text-align: center; max-height: 90vh; overflow-y: auto; }
+        #quiz-container { background-color: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 400px; text-align: center; max-height: 90vh; overflow-y: auto; position: relative; }
         .btn { display: block; width: 100%; padding: 12px; margin: 10px 0; background-color: #007bff; color: white; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; transition: background 0.2s; }
         .btn:hover { background-color: #0056b3; }
         .btn:disabled { background-color: #ccc; cursor: not-allowed; }
@@ -20,7 +20,7 @@
         .stamp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin: 20px 0; }
         .stamp-slot { width: 60px; height: 60px; border: 2px dashed #ccc; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 28px; background-color: #fafafa; margin: 0 auto; }
         .stamp-slot.stamped { border: 2px solid #ff4d4f; background-color: #fff0f6; }
-        .hidden { display: none; }
+        .hidden { display: none !important; }
         #user-info { margin-bottom: 10px; font-size: 14px; color: #555; }
         .form-group { text-align: left; margin-bottom: 15px; }
         .form-group label { display: block; font-weight: bold; margin-bottom: 5px; font-size: 14px; }
@@ -40,6 +40,51 @@
         .progress-text { position: absolute; width: 100%; text-align: center; font-size: 12px; font-weight: bold; color: #333; top: 1px; left: 0; }
         .error-msg { color: #ff4d4f; font-size: 13px; margin-top: 10px; font-weight: bold; background: #fff1f0; padding: 8px; border-radius: 4px; border: 1px solid #ffa39e; text-align: left; }
         .success-msg { color: #389e0d; font-size: 13px; margin-top: 10px; font-weight: bold; background: #f6ffed; padding: 8px; border-radius: 4px; border: 1px solid #b7eb8f; text-align: left; }
+
+        /* 初回遊び方ガイドモーダル */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.55);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 1000;
+            padding: 15px;
+            box-sizing: border-box;
+        }
+        .modal-card {
+            background: #fff;
+            border-radius: 12px;
+            padding: 24px;
+            max-width: 390px;
+            width: 100%;
+            text-align: left;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.25);
+            max-height: 85vh;
+            overflow-y: auto;
+        }
+        .modal-card h3 {
+            margin-top: 0;
+            text-align: center;
+            color: #007bff;
+            font-size: 18px;
+            border-bottom: 2px solid #e6f4ff;
+            padding-bottom: 10px;
+        }
+        .guide-step {
+            background: #f8f9fa;
+            border-left: 4px solid #007bff;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        .guide-step strong {
+            display: block;
+            font-size: 14px;
+            color: #222;
+            margin-bottom: 2px;
+        }
     </style>
     
     <!-- 全11ジャンルのJSクイズファイルを読み込む -->
@@ -123,7 +168,10 @@
     <div id="main-section" class="hidden">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
             <div id="user-info" style="font-size: 14px; color: #555; text-align: left;"></div>
-            <button id="logout-btn" style="padding: 4px 8px; font-size: 12px; border: 1px solid #ccc; background: #fff; border-radius: 4px; cursor: pointer;">ログアウト</button>
+            <div style="display: flex; gap: 6px;">
+                <button id="open-guide-btn" style="padding: 4px 8px; font-size: 12px; border: 1px solid #007bff; color: #007bff; background: #f0f7ff; border-radius: 4px; cursor: pointer; font-weight: bold;">？遊び方</button>
+                <button id="logout-btn" style="padding: 4px 8px; font-size: 12px; border: 1px solid #ccc; background: #fff; border-radius: 4px; cursor: pointer;">ログアウト</button>
+            </div>
         </div>
         <div id="bonus-message" style="color: #ff4d4f; font-weight: bold; margin-bottom: 15px;"></div>
         
@@ -184,6 +232,32 @@
                 ・現在の連続ログイン: <span id="status-stamp-count">-</span>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- 初回ログイン時・遊び方ガイドモーダル -->
+<div id="guide-modal" class="modal-overlay hidden">
+    <div class="modal-card">
+        <h3>📖 アプリの遊び方・ルール</h3>
+        <p style="font-size: 13px; color: #555; margin-top: 0;">ご協力ありがとうございます！このアプリの使い方はとてもシンプルです。</p>
+        
+        <div class="guide-step">
+            <strong>① 1回7問のクイズに挑戦！</strong>
+            全11ジャンル（亜細亜大学・武蔵野市・一般教養など）からランダムに7問出題されます。1日何回でも遊べます。
+        </div>
+        
+        <div class="guide-step">
+            <strong>② 今日のデイリーミッションを達成しよう</strong>
+            毎日0時に4つのミッションが更新されます。条件を達成したら「ミッション」タブの<strong>「クリア！受け取る」</strong>ボタンを押してポイント（1日最大4pt）を獲得してください。
+        </div>
+        
+        <div class="guide-step">
+            <strong>③ 毎日ログインでスタンプを貯めよう</strong>
+            1日1回ログインすると連続ログインスタンプが押されます。10日間の実験期間中、自分のペースで毎日ログイン＆プレイを目指しましょう！
+        </div>
+
+        <p style="font-size: 11px; color: #888; margin-bottom: 12px;">※この説明は右上の「？遊び方」ボタンからいつでも見返せます。</p>
+        <button id="close-guide-btn" class="btn" type="button" style="margin: 0;">さっそく始める！</button>
     </div>
 </div>
 
@@ -322,6 +396,16 @@
     const userInfo = document.getElementById('user-info');
     const bonusMessage = document.getElementById('bonus-message');
     const loginError = document.getElementById('login-error');
+    const guideModal = document.getElementById('guide-modal');
+
+    // 遊び方ガイドモーダルの開閉イベント
+    document.getElementById('open-guide-btn').addEventListener('click', () => {
+        guideModal.classList.remove('hidden');
+    });
+
+    document.getElementById('close-guide-btn').addEventListener('click', () => {
+        guideModal.classList.add('hidden');
+    });
 
     function showError(msg) {
         loginError.classList.remove('hidden');
@@ -333,7 +417,6 @@
         loginError.innerHTML = "";
     }
 
-    // パスワード再設定画面の切り替え
     document.getElementById('show-reset-btn').addEventListener('click', () => {
         clearError();
         loginSection.classList.add('hidden');
@@ -346,7 +429,6 @@
         document.getElementById('reset-msg').classList.add('hidden');
     });
 
-    // パスワード再設定メール送信処理
     document.getElementById('send-reset-btn').addEventListener('click', async () => {
         const email = document.getElementById('reset-email').value.trim();
         const msgBox = document.getElementById('reset-msg');
@@ -378,7 +460,6 @@
         }
     });
 
-    // ログイン処理（学籍番号からFirestore内の登録メールを検索してログイン）
     loginBtn.addEventListener('click', async () => {
         clearError();
         const rawStudentId = document.getElementById('login-student-id').value.trim();
@@ -401,7 +482,6 @@
         currentStudentId = studentIdUpper;
 
         try {
-            // すでにFirestoreに登録済みの学籍番号か検索し、登録済みならその本物のメールアドレスでログイン
             const q = query(collection(db, "users"), where("studentId", "==", studentIdUpper));
             const querySnapshot = await getDocs(q);
 
@@ -410,7 +490,6 @@
                 const loginEmail = existingUser.recoveryEmail || `${studentIdLower}@quiz-app.local`;
                 await signInWithEmailAndPassword(auth, loginEmail, password);
             } else {
-                // 新規または仮アカウントでのログイン試行
                 const tempEmail = `${studentIdLower}@quiz-app.local`;
                 try {
                     await signInWithEmailAndPassword(auth, tempEmail, password);
@@ -470,6 +549,7 @@
             loginSection.classList.remove('hidden');
             mainSection.classList.add('hidden');
             profileSection.classList.add('hidden');
+            guideModal.classList.add('hidden');
             loginBtn.disabled = false;
             loginBtn.textContent = "ログイン / アカウント作成";
         }
@@ -493,7 +573,6 @@
         const counterRef = doc(db, "system", "user_counter");
 
         try {
-            // Firebase Authのメールアドレスも再設定用メールアドレスに更新しておく（これで再設定メールが届くようになる）
             if (auth.currentUser) {
                 await updateEmail(auth.currentUser, recoveryEmail);
             }
@@ -544,6 +623,9 @@
             updateStampCardView();
             updateMissionView();
             updateStatusDisplay();
+
+            // ★初回登録完了直後のみ遊び方ガイドを自動表示する
+            guideModal.classList.remove('hidden');
         } catch (e) {
             profileError.textContent = "⚠️ 登録エラー: " + (e.code === 'auth/email-already-in-use' ? "このメールアドレスは既に登録されています。" : e.message);
             profileError.classList.remove('hidden');
