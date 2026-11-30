@@ -18,8 +18,9 @@
         .tab-btn { background: none; border: none; font-size: 16px; font-weight: bold; color: #888; cursor: pointer; padding: 10px; }
         .tab-btn.active { color: #007bff; border-bottom: 3px solid #007bff; }
         .stamp-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 20px 0; }
-        .stamp-slot { width: 54px; height: 54px; border: 2px dashed #ccc; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 24px; background-color: #fafafa; margin: 0 auto; }
-        .stamp-slot.stamped { border: 2px solid #ff4d4f; background-color: #fff0f6; }
+        .stamp-slot { width: 54px; height: 54px; border: 2px dashed #ccc; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 20px; color: #888; background-color: #fafafa; margin: 0 auto; }
+        .stamp-slot.stamped { border: 2px solid #ff4d4f; background-color: #fff0f6; font-size: 24px; }
+        .stamp-slot.missed { border: 2px dashed #e0e0e0; background-color: #f5f5f5; color: #bbb; }
         .hidden { display: none !important; }
         #user-info { margin-bottom: 10px; font-size: 14px; color: #555; }
         .form-group { text-align: left; margin-bottom: 15px; }
@@ -200,9 +201,10 @@
             <div id="mission-list"></div>
         </div>
 
-        <!-- ③ スタンプカードページ（10日分） -->
+        <!-- ③ スタンプカードページ（10日分・出席簿方式） -->
         <div id="page-stamp" class="hidden">
-            <h3>連続ログインスタンプカード（10日間）</h3>
+            <h3>ログインスタンプカード（10日間）</h3>
+            <p style="font-size: 12px; color: #666; margin-top: -10px;">参加初日を1日目として、ログインした日のマスに押されます</p>
             <div class="stamp-grid" id="stamp-grid"></div>
             <p id="stamp-status-text"></p>
         </div>
@@ -253,7 +255,7 @@
         
         <div class="guide-step">
             <strong>③ 毎日ログインでスタンプを貯めよう</strong>
-            1日1回ログインすると連続ログインスタンプ（10日分）が押されます。10日間の実験期間中、自分のペースで毎日ログイン＆プレイを目指しましょう！
+            1日1回ログインすると、その日のスタンプカード（10日分）にスタンプが押されます。10日間の実験期間中、自分のペースで毎日ログイン＆プレイを目指しましょう！
         </div>
 
         <p style="font-size: 11px; color: #888; margin-bottom: 12px;">※この説明は右上の「？遊び方」ボタンからいつでも見返せます。</p>
@@ -601,6 +603,9 @@
                 playCount: 0,
                 todayPlayCount: 0,
                 todayGenreCorrects: {},
+                startDate: todayFormatted,
+                stampedDays: [1],
+                streakCount: 1,
                 stampCount: 1,
                 missionPoints: 0, 
                 lastLoginDate: todayFormatted,
@@ -615,7 +620,7 @@
             await setDoc(doc(db, "users", currentUserUid), initialData);
             userData = initialData;
             userInfo.textContent = `学籍番号: ${userData.studentId}`;
-            bonusMessage.textContent = `🎁 連続ログインスタート（1日目）！`;
+            bonusMessage.textContent = `🎁 1日目のスタンプを獲得しました！`;
             profileSection.classList.add('hidden');
             mainSection.classList.remove('hidden');
             startNewGame();
@@ -635,41 +640,59 @@
         return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
     }
 
+    function parseDateStr(str) {
+        if (!str) return null;
+        const parts = str.split('/');
+        if (parts.length !== 3) return null;
+        return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    }
+
     async function handleLoginCounters(uid, data) {
         const now = new Date();
         const todayStr = getFormattedDate(now);
+        const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         const userDocRef = doc(db, "users", uid);
         let updateData = { loginCount: increment(1) };
 
         let activeMissions = data.dailyMissions;
-        let currentStampCount = data.stampCount || 1;
+        const startDateStr = data.startDate || data.lastLoginDate || todayStr;
+        const startDateObj = parseDateStr(startDateStr) || todayDate;
+        const dayIndex = Math.floor((todayDate - startDateObj) / (1000 * 60 * 60 * 24)) + 1;
+
+        let currentStampedDays = Array.isArray(data.stampedDays) ? [...data.stampedDays] : [1];
+        if (!data.startDate) {
+            updateData.startDate = startDateStr;
+        }
+
+        let currentStreak = data.streakCount !== undefined ? data.streakCount : (data.stampCount || 1);
 
         if (data.lastLoginDate !== todayStr) {
-            const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
             let isConsecutive = false;
-            if (data.lastLoginDate) {
-                const parts = data.lastLoginDate.split('/');
-                if (parts.length === 3) {
-                    const lastDate = new Date(parts[0], parts[1] - 1, parts[2]);
-                    const diffTime = todayDate - lastDate;
-                    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-                    if (diffDays === 1) isConsecutive = true;
-                }
+            const lastDate = parseDateStr(data.lastLoginDate);
+            if (lastDate) {
+                const diffDays = Math.round((todayDate - lastDate) / (1000 * 60 * 60 * 24));
+                if (diffDays === 1) isConsecutive = true;
             }
 
             if (isConsecutive) {
-                currentStampCount = (data.stampCount || 0) + 1;
-                if (currentStampCount > 10) currentStampCount = 10;
-                bonusMessage.textContent = `🔥 連続ログイン ${currentStampCount} 日目達成！`;
+                currentStreak = currentStreak + 1;
+                bonusMessage.textContent = `🔥 ${dayIndex}日目ログイン！（連続 ${currentStreak} 日目）`;
             } else {
-                currentStampCount = 1;
-                bonusMessage.textContent = `⚠️ ログインが途切れたため、1日目にリセットされました！`;
+                currentStreak = 1;
+                bonusMessage.textContent = `📅 ${dayIndex}日目のスタンプを押しました！`;
+            }
+
+            if (dayIndex >= 1 && dayIndex <= 10 && !currentStampedDays.includes(dayIndex)) {
+                currentStampedDays.push(dayIndex);
+                currentStampedDays.sort((a, b) => a - b);
             }
 
             activeMissions = generateDailyMissions(data.group);
 
             updateData.loginDays = increment(1);
-            updateData.stampCount = currentStampCount;
+            updateData.stampedDays = currentStampedDays;
+            updateData.streakCount = currentStreak;
+            updateData.stampCount = currentStreak;
             updateData.todayPlayCount = 0;
             updateData.todayGenreCorrects = {};
             updateData.lastLoginDate = todayStr;
@@ -679,13 +702,20 @@
             updateData.m3_ready = false; updateData.m3_claimed = false;
             updateData.m4_ready = false; updateData.m4_claimed = false;
             updateData.lastMissionDate = todayStr;
-        } else if (!activeMissions || activeMissions.length !== 4) {
-            activeMissions = generateDailyMissions(data.group);
-            updateData.dailyMissions = activeMissions;
-            updateData.lastMissionDate = todayStr;
+        } else {
+            if (dayIndex >= 1 && dayIndex <= 10 && !currentStampedDays.includes(dayIndex)) {
+                currentStampedDays.push(dayIndex);
+                currentStampedDays.sort((a, b) => a - b);
+                updateData.stampedDays = currentStampedDays;
+            }
+            if (!activeMissions || activeMissions.length !== 4) {
+                activeMissions = generateDailyMissions(data.group);
+                updateData.dailyMissions = activeMissions;
+                updateData.lastMissionDate = todayStr;
+            }
         }
 
-        if (activeMissions && currentStampCount >= 2) {
+        if (activeMissions && currentStreak >= 2) {
             activeMissions.forEach((m, idx) => {
                 const key = `m${idx + 1}`;
                 if (m.type === "streak_2" && !data[`${key}_ready`] && !data[`${key}_claimed`]) {
@@ -841,6 +871,7 @@
         };
 
         const distinctGenresCount = Object.keys(roundTagsSeen).length;
+        const currentStreak = userData.streakCount !== undefined ? userData.streakCount : (userData.stampCount || 0);
 
         const missions = userData.dailyMissions || [];
         missions.forEach((m, idx) => {
@@ -852,7 +883,7 @@
             if (m.type === "play_2" && newTodayPlays >= 2) achieved = true;
             if (m.type === "score_5" && playScore >= 5) achieved = true;
             if (m.type === "score_7" && playScore === 7) achieved = true;
-            if (m.type === "streak_2" && (userData.stampCount || 0) >= 2) achieved = true;
+            if (m.type === "streak_2" && currentStreak >= 2) achieved = true;
 
             if (m.type === "genre_seen" && (roundTagsSeen[m.targetTag] || 0) >= 1) achieved = true;
             if (m.type === "genre_correct" && (roundTagsCorrect[m.targetTag] || 0) >= 1) achieved = true;
@@ -880,19 +911,37 @@
         const stampStatusText = document.getElementById('stamp-status-text');
         if (!stampGrid) return;
         stampGrid.innerHTML = '';
-        const currentStamps = userData ? userData.stampCount : 0;
+
+        const stampedDays = (userData && Array.isArray(userData.stampedDays)) ? userData.stampedDays : [];
+        const now = new Date();
+        const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const startDateObj = userData && userData.startDate ? parseDateStr(userData.startDate) : todayDate;
+        const currentDayIndex = Math.floor((todayDate - startDateObj) / (1000 * 60 * 60 * 24)) + 1;
+
         for (let i = 1; i <= 10; i++) {
             const slot = document.createElement('div');
             slot.classList.add('stamp-slot');
-            if (i <= currentStamps) { slot.classList.add('stamped'); slot.textContent = '💮'; } 
-            else { slot.textContent = i; }
+            if (stampedDays.includes(i)) {
+                slot.classList.add('stamped');
+                slot.textContent = '💮';
+            } else {
+                if (i < currentDayIndex) {
+                    slot.classList.add('missed');
+                }
+                slot.textContent = i;
+            }
             stampGrid.appendChild(slot);
         }
-        if (stampStatusText) stampStatusText.textContent = `現在 ${currentStamps} / 10 日連続ログイン中！`;
+
+        const streak = userData ? (userData.streakCount !== undefined ? userData.streakCount : userData.stampCount) : 0;
+        if (stampStatusText) {
+            stampStatusText.textContent = `通算 ${stampedDays.length} / 10 日獲得（現在 ${streak} 日連続ログイン中）`;
+        }
     }
 
     function updateStatusDisplay() {
         if (!userData) return;
+        const streak = userData.streakCount !== undefined ? userData.streakCount : (userData.stampCount || 0);
         document.getElementById('status-group').textContent = `ゲーム ${userData.group}`;
         document.getElementById('status-student-id').textContent = userData.studentId;
         document.getElementById('status-grade').textContent = userData.grade;
@@ -900,7 +949,7 @@
         document.getElementById('status-login-days').textContent = userData.loginDays;
         document.getElementById('status-login-count').textContent = userData.loginCount;
         document.getElementById('status-play-count').textContent = userData.playCount;
-        document.getElementById('status-stamp-count').textContent = `${userData.stampCount} 日目`;
+        document.getElementById('status-stamp-count').textContent = `${streak} 日連続`;
         
         const currentPoints = userData.missionPoints || 0;
         const maxPoints = 40; 
