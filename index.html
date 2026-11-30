@@ -296,9 +296,9 @@
         { type: "play_2", title: "クイズを2回プレイする", desc: "今日中に2回最後まで挑戦しよう" },
         { type: "score_5", title: "1回のプレイで5問以上正解する", desc: "7問中5問以上の正解を目指そう" },
         { type: "score_7", title: "クイズで満点（7問正解）を取る", desc: "全問正解を1回達成しよう" },
+        { type: "today_correct_10", title: "今日中に累計10問正解する", desc: "複数回プレイの合計で10問正解を目指そう" },
         { type: "visit_mission", title: "ミッションページを確認する", desc: "この画面を開くだけで達成！" },
-        { type: "visit_stamp", title: "スタンプカードを確認する", desc: "「スタンプ」タブを開いて確認しよう" },
-        { type: "today_correct_10", title: "今日中に累計10問以上正解する", desc: "複数回プレイの合計で10問正解を目指そう" }
+        { type: "visit_stamp", title: "スタンプカードを確認する", desc: "「スタンプ」タブを開いて確認しよう" }
     ];
 
     const ALL_GENRES = [
@@ -611,7 +611,6 @@
                 loginDays: 1,
                 playCount: 0,
                 todayPlayCount: 0,
-                todayCorrectCount: 0,
                 todayGenreCorrects: {},
                 startDate: todayFormatted,
                 stampedDays: [1],
@@ -715,7 +714,6 @@
             updateData.streakCount = currentStreak;
             updateData.stampCount = currentStreak;
             updateData.todayPlayCount = 0;
-            updateData.todayCorrectCount = 0;
             updateData.todayGenreCorrects = {};
             updateData.lastLoginDate = todayStr;
             updateData.dailyMissions = activeMissions;
@@ -773,7 +771,6 @@
 
         const missions = userData.dailyMissions || [];
         const todayCorrects = userData.todayGenreCorrects || {};
-        const totalTodayCorrect = userData.todayCorrectCount || 0;
 
         missions.forEach((m, idx) => {
             const mId = `m${idx + 1}`;
@@ -797,14 +794,15 @@
             }
 
             let progressNote = "";
-            if (m.type === "today_correct_10" && !isClaimed) {
-                const currentSum = Math.min(totalTodayCorrect, 10);
-                progressNote = ` <span style="color:#007bff; font-weight:bold;">(現在 ${currentSum}/10問)</span>`;
-            } else if (m.type === "today_genre_cumulative" && !isClaimed) {
+            if (m.type === "today_genre_cumulative" && !isClaimed) {
                 const c1 = todayCorrects[m.targetTag] || 0;
                 const c2 = todayCorrects[m.targetTag2] || 0;
                 const currentSum = Math.min(c1 + c2, m.targetCount);
                 progressNote = ` <span style="color:#007bff; font-weight:bold;">(現在 ${currentSum}/${m.targetCount}問)</span>`;
+            } else if (m.type === "today_correct_10" && !isClaimed) {
+                const totalTodayCorrect = Object.values(todayCorrects).reduce((sum, val) => sum + val, 0);
+                const currentSum = Math.min(totalTodayCorrect, 10);
+                progressNote = ` <span style="color:#007bff; font-weight:bold;">(現在 ${currentSum}/10問)</span>`;
             }
 
             item.innerHTML = `
@@ -875,7 +873,6 @@
     async function handleQuizEndMissions(playScore) {
         const userDocRef = doc(db, "users", currentUserUid);
         const newTodayPlays = (userData.todayPlayCount || 0) + 1;
-        const newTodayCorrects = (userData.todayCorrectCount || 0) + playScore;
 
         const updatedTodayGenreCorrects = { ...(userData.todayGenreCorrects || {}) };
         Object.keys(roundTagsCorrect).forEach(tag => {
@@ -885,11 +882,11 @@
         let updateData = { 
             playCount: increment(1),
             todayPlayCount: increment(1),
-            todayCorrectCount: increment(playScore),
             todayGenreCorrects: updatedTodayGenreCorrects
         };
 
         const distinctGenresCount = Object.keys(roundTagsSeen).length;
+        const totalTodayCorrect = Object.values(updatedTodayGenreCorrects).reduce((sum, val) => sum + val, 0);
 
         const missions = userData.dailyMissions || [];
         missions.forEach((m, idx) => {
@@ -901,7 +898,7 @@
             if (m.type === "play_2" && newTodayPlays >= 2) achieved = true;
             if (m.type === "score_5" && playScore >= 5) achieved = true;
             if (m.type === "score_7" && playScore === 7) achieved = true;
-            if (m.type === "today_correct_10" && newTodayCorrects >= 10) achieved = true;
+            if (m.type === "today_correct_10" && totalTodayCorrect >= 10) achieved = true;
 
             if (m.type === "genre_seen" && (roundTagsSeen[m.targetTag] || 0) >= 1) achieved = true;
             if (m.type === "genre_correct" && (roundTagsCorrect[m.targetTag] || 0) >= 1) achieved = true;
