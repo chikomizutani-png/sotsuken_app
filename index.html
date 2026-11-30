@@ -17,8 +17,8 @@
         .tab-container { display: flex; justify-content: space-around; margin-bottom: 20px; }
         .tab-btn { background: none; border: none; font-size: 16px; font-weight: bold; color: #888; cursor: pointer; padding: 10px; }
         .tab-btn.active { color: #007bff; border-bottom: 3px solid #007bff; }
-        .stamp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin: 20px 0; }
-        .stamp-slot { width: 60px; height: 60px; border: 2px dashed #ccc; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 28px; background-color: #fafafa; margin: 0 auto; }
+        .stamp-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 20px 0; }
+        .stamp-slot { width: 54px; height: 54px; border: 2px dashed #ccc; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 24px; background-color: #fafafa; margin: 0 auto; }
         .stamp-slot.stamped { border: 2px solid #ff4d4f; background-color: #fff0f6; }
         .hidden { display: none !important; }
         #user-info { margin-bottom: 10px; font-size: 14px; color: #555; }
@@ -200,9 +200,9 @@
             <div id="mission-list"></div>
         </div>
 
-        <!-- ③ スタンプカードページ -->
+        <!-- ③ スタンプカードページ（10日分） -->
         <div id="page-stamp" class="hidden">
-            <h3>連続ログインスタンプカード</h3>
+            <h3>連続ログインスタンプカード（10日間）</h3>
             <div class="stamp-grid" id="stamp-grid"></div>
             <p id="stamp-status-text"></p>
         </div>
@@ -253,7 +253,7 @@
         
         <div class="guide-step">
             <strong>③ 毎日ログインでスタンプを貯めよう</strong>
-            1日1回ログインすると連続ログインスタンプが押されます。10日間の実験期間中、自分のペースで毎日ログイン＆プレイを目指しましょう！
+            1日1回ログインすると連続ログインスタンプ（10日分）が押されます。10日間の実験期間中、自分のペースで毎日ログイン＆プレイを目指しましょう！
         </div>
 
         <p style="font-size: 11px; color: #888; margin-bottom: 12px;">※この説明は右上の「？遊び方」ボタンからいつでも見返せます。</p>
@@ -398,7 +398,6 @@
     const loginError = document.getElementById('login-error');
     const guideModal = document.getElementById('guide-modal');
 
-    // 遊び方ガイドモーダルの開閉イベント
     document.getElementById('open-guide-btn').addEventListener('click', () => {
         guideModal.classList.remove('hidden');
     });
@@ -624,7 +623,6 @@
             updateMissionView();
             updateStatusDisplay();
 
-            // ★初回登録完了直後のみ遊び方ガイドを自動表示する
             guideModal.classList.remove('hidden');
         } catch (e) {
             profileError.textContent = "⚠️ 登録エラー: " + (e.code === 'auth/email-already-in-use' ? "このメールアドレスは既に登録されています。" : e.message);
@@ -661,7 +659,7 @@
 
             if (isConsecutive) {
                 currentStampCount = (data.stampCount || 0) + 1;
-                if (currentStampCount > 7) currentStampCount = 1;
+                if (currentStampCount > 10) currentStampCount = 10;
                 bonusMessage.textContent = `🔥 連続ログイン ${currentStampCount} 日目達成！`;
             } else {
                 currentStampCount = 1;
@@ -883,14 +881,14 @@
         if (!stampGrid) return;
         stampGrid.innerHTML = '';
         const currentStamps = userData ? userData.stampCount : 0;
-        for (let i = 1; i <= 7; i++) {
+        for (let i = 1; i <= 10; i++) {
             const slot = document.createElement('div');
             slot.classList.add('stamp-slot');
             if (i <= currentStamps) { slot.classList.add('stamped'); slot.textContent = '💮'; } 
             else { slot.textContent = i; }
             stampGrid.appendChild(slot);
         }
-        if (stampStatusText) stampStatusText.textContent = `現在 ${currentStamps} 日連続ログイン中！`;
+        if (stampStatusText) stampStatusText.textContent = `現在 ${currentStamps} / 10 日連続ログイン中！`;
     }
 
     function updateStatusDisplay() {
